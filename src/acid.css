@@ -61,8 +61,6 @@
   --acid-cyan: #00e5ff;
   --acid-blue: #7fe3ff;
   --acid-red: #ff2a4b;
-  --acid-green-soft: #c8ff7a;
-  --acid-green-deep: #1f3d00;
   --acid-yellow: #ffd200;
   --acid-text: #e6ecf2;
   --acid-secondary: #9ba8ba;
@@ -304,8 +302,8 @@ html[data-platform='darwin']:has([data-sidebar-drawer]) {
 /* Signed-in sidebar account entry: the pale-green success tag (like the model
    version badge) and a solid person glyph. The signed-out entry is untouched. */
 [data-slot='settings.launcher'] [class$='_trigger'][data-signed-out='false'] {
-  background: var(--acid-green-soft) !important;
-  color: var(--acid-green-deep) !important;
+  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent) !important;
+  color: var(--dsw-alias-state-success-primary) !important;
 }
 
 [data-slot='settings.launcher'] [data-signed-out='false'] [class$='_avatar'] {
