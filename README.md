@@ -2,7 +2,7 @@
 
 An acid-industrial dark theme for the DeepSeek Harness Web UI: obsidian base, sharp 1px grid borders, acid-green primary, telemetry cyan, hazard yellow, signal red, hard edges, and machine-like display/mono typography.
 
-[GitHub repository](https://github.com/helisz/dsh-acid-theme) · npm package: `dsh-acid-theme`
+[GitHub repository](https://github.com/helisz/dsh-acid-theme) · [npm package](https://www.npmjs.com/package/dsh-acid-theme): `dsh-acid-theme`
 
 ## Install
 
@@ -16,7 +16,7 @@ Requires DeepSeek Harness `0.3.0-rc.4` through `0.3.x`.
 dsh plugin --profile <profile> add dsh-acid-theme
 ```
 
-Enable **Acid industrial theme** in **Plugins** after installation. The package ships its built client bundle, so no local build step is required for users.
+If pnpm skips a release less than 24 hours old, pin the version: `dsh-acid-theme@1.0.0`. Enable **Acid industrial theme** in **Plugins** after installation. The package ships its built client bundle, so no local build step is required for users.
 
 ## Development
 
@@ -70,7 +70,7 @@ The theme code is MIT licensed; see [LICENSE](LICENSE). The bundled Chakra Petch
 
 DeepSeek Harness Web UI 的酸蚀工业暗色主题：曜石底色、1px 锐利网格边框、酸性荧光绿主色、遥测青蓝、硫磺黄、信号红，以及硬边和机械感排印。
 
-[GitHub 仓库](https://github.com/helisz/dsh-acid-theme) · npm 包名：`dsh-acid-theme`
+[GitHub 仓库](https://github.com/helisz/dsh-acid-theme) · [npm 包](https://www.npmjs.com/package/dsh-acid-theme)：`dsh-acid-theme`
 
 ## 安装
 
@@ -84,7 +84,7 @@ DeepSeek Harness Web UI 的酸蚀工业暗色主题：曜石底色、1px 锐利�
 dsh plugin --profile <profile> add dsh-acid-theme
 ```
 
-安装后在 **插件** 页启用 **酸蚀工业主题**。发布包内已包含构建好的客户端 bundle，用户不需要本地构建。
+如果 pnpm 跳过发布未满 24 小时的版本，请指定版本：`dsh-acid-theme@1.0.0`。安装后在 **插件** 页启用 **酸蚀工业主题**。发布包内已包含构建好的客户端 bundle，用户不需要本地构建。
 
 ## 开发
 
