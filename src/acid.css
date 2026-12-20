@@ -412,6 +412,21 @@ html[data-platform='darwin']:has([data-sidebar-drawer]) {
   --acid-icon: var(--acid-pa-label-solid) !important;
 }
 
+
+/* Question-card code spans and the recommended badge use the same quiet green
+   tag treatment as the model version badge: a pale green tint and green text. */
+[data-question-scroll] [class$='_badge'] {
+  color: var(--dsw-alias-state-success-primary) !important;
+  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent) !important;
+}
+
+[data-question-scroll] :not(pre) > code,
+[data-question-scroll] kbd {
+  color: var(--dsw-alias-state-success-primary) !important;
+  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent) !important;
+  border-color: transparent !important;
+}
+
 /* User-authored conversation bubbles: acid-green text and a 1px acid-green
    chamfered border. The clipped diagonal cut has no border of its own, so the
    same-purpose diagonal segments are drawn by a masked pseudo-element. */
