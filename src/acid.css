@@ -514,6 +514,28 @@ html[data-platform='darwin']:has([data-sidebar-drawer]) {
   opacity: 1;
 }
 
+/* A small command tag sits outside the composer card, aligned to its lower-right
+   edge. The host card only owns ::after for its workspace-trigger outline, so
+   leave that state alone. */
+[data-composer-card]:not([class*='_cardWorkspaceTrigger'])::after {
+  content: '// COMMAND';
+  position: absolute;
+  right: 0;
+  bottom: -8px;
+  z-index: 1;
+  box-sizing: border-box;
+  padding: 1px 4px;
+  background: var(--acid-primary);
+  color: var(--acid-bg);
+  font-family: var(--acid-mono);
+  font-size: 6px;
+  font-weight: 600;
+  line-height: 6px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* Move the composer's context/statistics row into the left of the bottom bar.
    The composer seat normally owns a will-change compositing hint that makes
    it the containing block for fixed descendants; dropping that hint lets this
