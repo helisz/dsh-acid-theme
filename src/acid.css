@@ -640,26 +640,6 @@ html[data-acid-panel='conversation'] [data-composer-dock] [class$='_sep'] {
    Top system bar
    --------------------------------------------------------------------------- */
 
-
-/* Move the signed-in account launcher (the settings launcher seat) from the
-   sidebar footer into the top bar's right edge, replacing the old barcode.
-   The whole AccountMenu subtree, menu and dialogs move with it; only the
-   visual anchor changes. */
-html:not([data-windows-titlebar]) [data-slot='settings.launcher'] {
-  position: fixed !important;
-  top: 0 !important;
-  right: 14px !important;
-  z-index: 80;
-  display: flex !important;
-  align-items: center;
-  width: 200px !important;
-  height: var(--acid-topbar-h);
-}
-
-html:not([data-windows-titlebar]) .acid-topbar-right {
-  padding-right: 214px;
-}
-
 .acid-topbar {
   position: fixed;
   inset: 0 0 auto;
@@ -859,6 +839,21 @@ html[data-platform='darwin']:not([data-fullscreen]) .acid-topbar {
   white-space: nowrap;
 }
 
+.acid-barcode {
+  width: 46px;
+  height: 14px;
+  opacity: 0.7;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--acid-text) 0 1px,
+    transparent 1px 3px,
+    var(--acid-text) 3px 5px,
+    transparent 5px 6px,
+    var(--acid-text) 6px 7px,
+    transparent 7px 11px
+  );
+}
+
 /* Conversation-window brackets. The host already registers the header-corner
    slot for its right-sidebar expand control, so the theme never occupies that
    slot. Instead a non-interactive ::after layer draws four 2px L corners only
@@ -1051,6 +1046,7 @@ html[data-platform='darwin']:not([data-fullscreen]) .acid-topbar {
 }
 
 @media (max-width: 1320px) {
+  .acid-barcode,
   .acid-status-text[data-priority='low'] {
     display: none;
   }
