@@ -43,6 +43,7 @@ for (const target of iconTargets) {
 }
 /* The pinned-row Unpin action swaps its pin for the solid tag/label glyph. */
 iconCss += `  --acid-pa-label-solid: url("${pixelMask('label-solid')}");\n`;
+iconCss += `  --acid-pa-user-solid: url("${pixelMask('user-solid')}");\n`;
 iconCss += `  --acid-chevron-left: url("${pixelMask('chevron-left')}");\n`;
 iconCss += `  --acid-chevron-right: url("${pixelMask('chevron-right')}");\n}\n`;
 for (const [host, target] of Object.entries(iconMap)) {

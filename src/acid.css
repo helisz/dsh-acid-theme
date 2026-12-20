@@ -61,6 +61,8 @@
   --acid-cyan: #00e5ff;
   --acid-blue: #7fe3ff;
   --acid-red: #ff2a4b;
+  --acid-green-soft: #c8ff7a;
+  --acid-green-deep: #1f3d00;
   --acid-yellow: #ffd200;
   --acid-text: #e6ecf2;
   --acid-secondary: #9ba8ba;
@@ -296,6 +298,33 @@ html[data-platform='darwin']:has([data-sidebar-drawer]) {
 [role='dialog'],
 [role='alertdialog'] {
   box-shadow: none !important;
+}
+
+
+/* Signed-in sidebar account entry: the pale-green success tag (like the model
+   version badge) and a solid person glyph. The signed-out entry is untouched. */
+[data-slot='settings.launcher'] [class$='_trigger'][data-signed-out='false'] {
+  background: var(--acid-green-soft) !important;
+  color: var(--acid-green-deep) !important;
+}
+
+[data-slot='settings.launcher'] [data-signed-out='false'] [class$='_avatar'] {
+  background: transparent !important;
+  color: currentColor !important;
+}
+
+[data-slot='settings.launcher'] [data-signed-out='false'] [class$='_avatar'] > * {
+  display: none !important;
+}
+
+[data-slot='settings.launcher'] [data-signed-out='false'] [class$='_avatar']::after {
+  content: '';
+  display: block;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  -webkit-mask: var(--acid-pa-user-solid) center / contain no-repeat;
+  mask: var(--acid-pa-user-solid) center / contain no-repeat;
 }
 
 /* The primary sidebar action is the one large acid block in the column. */
