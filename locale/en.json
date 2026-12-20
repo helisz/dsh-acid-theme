@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Acid industrial theme",
+    "description": "Reskins the Web UI with an acid-green industrial dark palette, hard-edged type, corner brackets, a status top bar, a branded sidebar banner, a bright bottom bar with composer parameters and model-provider info, running-row warning strips and free Pixelarticons pixel-art icons. While enabled it forces the dark appearance, overrides interface and code fonts, and shows live panel, running, session, shortcut and clock data. Turn it off in Plugins to restore your previous appearance and fonts."
+  }
+}

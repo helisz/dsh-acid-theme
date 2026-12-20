@@ -1,0 +1,72 @@
+{
+  "name": "dsh-acid-theme",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Acid-industrial dark theme, custom chrome and Pixelarticons UI icons for the DeepSeek Harness Web UI.",
+  "license": "MIT",
+  "author": "Chris He",
+  "homepage": "https://github.com/helisz/dsh-acid-theme#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/helisz/dsh-acid-theme.git"
+  },
+  "bugs": {
+    "url": "https://github.com/helisz/dsh-acid-theme/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "theme",
+    "acid",
+    "pixel-art"
+  ],
+  "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "check": "node --check client.js",
+    "prepack": "node scripts/build-client.mjs"
+  },
+  "engines": {
+    "dsh": ">=0.3.0-rc.4 <0.4.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE",
+    "licenses",
+    "assets",
+    "src",
+    "scripts"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-shortcuts",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-theme",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-model-selection"
+      ]
+    }
+  }
+}
