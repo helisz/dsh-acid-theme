@@ -241,6 +241,7 @@ window.__ModuleLoader__.load({
        shortcut catalogs: render the footer without hints rather than crash. */
     const useEmptyCatalog = (selector) => selector([]);
     const useEmptySessionList = (selector) => selector(undefined);
+    const useEmptySessionStatus = (selector) => selector(new Map());
 
     /** The main-view Session row, walking subagent/side origins to their parent. */
     function currentSessionIdOf(list) {
@@ -255,6 +256,152 @@ window.__ModuleLoader__.load({
         session = parent;
       }
       return session?.id;
+    }
+
+    const EMPTY_BALANCE = { phase: 'idle', wallets: [], bonusWallets: [], error: '' };
+    const subscribeNothing = () => () => {};
+    const readEmptyBalance = () => EMPTY_BALANCE;
+
+    /** Truncate a positive amount to cents, matching Settings → Account. */
+    function formatWalletAmount(amount, currency) {
+      const value = Number(amount);
+      if (!Number.isFinite(value)) return '';
+      const symbol = currency === 'CNY' ? '¥' : currency === 'USD' ? '$' : `${currency} `;
+      if (value === 0) return `${symbol}0.00`;
+      const negative = value < 0;
+      const cents = Math.floor(Number((Math.abs(value) * 100).toFixed(6)));
+      if (!negative && cents === 0) return `<${symbol}0.01`;
+      const fixed = cents === 0 ? '0.01' : (cents / 100).toFixed(2);
+      const [integer, fraction] = fixed.split('.');
+      return `${negative ? '-' : ''}${symbol}${Number(integer).toLocaleString('en-US')}.${fraction}`;
+    }
+
+    /** Sum the topped-up and granted wallets per currency, like the Account page. */
+    function summarizeWallets(wallets, bonusWallets) {
+      const rows = new Map();
+      const rowFor = (currency) => {
+        let row = rows.get(currency);
+        if (row === undefined) {
+          row = { currency, toppedUp: 0, bonus: 0 };
+          rows.set(currency, row);
+        }
+        return row;
+      };
+      for (const wallet of wallets ?? []) {
+        const currency = wallet?.currency;
+        const balance = Number(wallet?.balance);
+        if (typeof currency !== 'string' || !Number.isFinite(balance)) continue;
+        rowFor(currency).toppedUp += balance;
+      }
+      for (const wallet of bonusWallets ?? []) {
+        const currency = wallet?.currency;
+        const balance = Number(wallet?.balance);
+        if (typeof currency !== 'string' || !Number.isFinite(balance)) continue;
+        rowFor(currency).bonus += balance;
+      }
+      return [...rows.values()].map((row) => ({ ...row, total: row.toppedUp + row.bonus }));
+    }
+
+    function walletTitle(rows) {
+      return 'DeepSeek balance: ' + rows.map((row) => (
+        `${formatWalletAmount(row.total, row.currency)} (topped-up ${formatWalletAmount(row.toppedUp, row.currency)}, granted ${formatWalletAmount(row.bonus, row.currency)})`
+      )).join(' / ');
+    }
+
+    /* The official account plugin owns the signed-in account stream, its
+       client metadata, and the Settings balance read. Reuse that same Remote
+       instead of reading credentials or calling Platform URLs ourselves. */
+    function createBalanceStore(ctx) {
+      const listeners = new Set();
+      let snapshot = EMPTY_BALANCE;
+      let inFlight = null;
+      let wanted = 0;
+      let timer = null;
+      let disposed = false;
+
+      const publish = (next) => {
+        if (disposed) return;
+        snapshot = next;
+        for (const listener of [...listeners]) {
+          try { listener(); } catch { /* one listener must not block the rest */ }
+        }
+      };
+      const refresh = () => {
+        if (disposed || wanted === 0) return Promise.resolve();
+        if (inFlight !== null) return inFlight;
+        const account = ctx.accountUi.getSnapshot();
+        if (account.view !== undefined && (account.failed === true || account.view.status !== 'credential-stored')) {
+          publish(EMPTY_BALANCE);
+          return Promise.resolve();
+        }
+        inFlight = (async () => {
+          try {
+            const result = await ctx.remote.account.getBalance(
+              ctx.accountUi.clientMetadata(ctx.locale.getSnapshot().active),
+            );
+            if (disposed) return;
+            if (result === null || result === undefined) {
+              publish(EMPTY_BALANCE);
+              return;
+            }
+            if (result.ok !== true) throw new Error('balance request failed');
+            const value = result.value;
+            if (value === null) publish(EMPTY_BALANCE);
+            else if (value.status !== 'ready') {
+              publish({ phase: 'error', wallets: [], bonusWallets: [], error: 'balance is unavailable' });
+            } else {
+              publish({
+                phase: 'ready',
+                wallets: value.value ?? [],
+                bonusWallets: value.bonusWallets ?? [],
+                error: '',
+              });
+            }
+          } catch (error) {
+            publish({ phase: 'error', wallets: [], bonusWallets: [], error: String(error?.message ?? error) });
+          } finally {
+            inFlight = null;
+          }
+        })();
+        return inFlight;
+      };
+      const tick = () => {
+        if (wanted > 0 && document.visibilityState !== 'hidden') void refresh();
+      };
+      const activate = () => {
+        wanted += 1;
+        if (wanted === 1) {
+          if (timer === null) timer = setInterval(tick, 30000);
+          void refresh();
+        }
+        let active = true;
+        return () => {
+          if (!active) return;
+          active = false;
+          wanted = Math.max(0, wanted - 1);
+          if (wanted === 0 && timer !== null) {
+            clearInterval(timer);
+            timer = null;
+          }
+        };
+      };
+
+      return {
+        subscribe: (listener) => {
+          listeners.add(listener);
+          return () => { listeners.delete(listener); };
+        },
+        getSnapshot: () => snapshot,
+        activate,
+        refresh,
+        dispose: () => {
+          disposed = true;
+          wanted = 0;
+          if (timer !== null) clearInterval(timer);
+          timer = null;
+          listeners.clear();
+        },
+      };
     }
 
     /* A root-scoped overlay that carries the system bar and scanline field. It
@@ -447,6 +594,43 @@ window.__ModuleLoader__.load({
         name: providerName,
         kind: officialProvider ? 'official' : 'third-party',
       };
+      const balance = props.balance;
+      const balanceState = React.useSyncExternalStore(
+        balance === undefined ? subscribeNothing : balance.subscribe,
+        balance === undefined ? readEmptyBalance : balance.getSnapshot,
+      );
+      const useSessionStatus = typeof props.useSessionStatus === 'function'
+        ? props.useSessionStatus : useEmptySessionStatus;
+      const runningSessions = useSessionStatus((statuses) => {
+        let count = 0;
+        for (const status of statuses.values()) {
+          if (status.running === true) count += 1;
+        }
+        return count;
+      });
+      const balanceRows = officialProvider && balanceState.phase === 'ready'
+        ? summarizeWallets(balanceState.wallets, balanceState.bonusWallets) : [];
+      const visibleBalanceRows = balanceRows.filter((row) => row.total !== 0);
+      const showBalanceChip = officialProvider && visibleBalanceRows.length > 0;
+      React.useEffect(() => {
+        if (!officialProvider || balance === undefined) return undefined;
+        return balance.activate();
+      }, [officialProvider, balance]);
+      const wasRunning = React.useRef(false);
+      React.useEffect(() => {
+        if (!officialProvider || balance === undefined) {
+          wasRunning.current = false;
+          return;
+        }
+        if (runningSessions > 0) {
+          wasRunning.current = true;
+          return;
+        }
+        if (wasRunning.current) {
+          wasRunning.current = false;
+          void balance.refresh();
+        }
+      }, [officialProvider, balance, runningSessions]);
       /* In the conversation panel the left side of this bar is occupied by the
          composer's parameter row; keep the hint catalog for other panels. */
       const showHints = rawPanel !== 'conversation';
@@ -493,15 +677,34 @@ window.__ModuleLoader__.load({
         },
           h('span', { className: 'acid-model-provider-icon', 'aria-hidden': 'true' }),
           h('span', { className: 'acid-model-provider-name' }, modelProvider.name),
+          showBalanceChip && h('span', {
+            className: 'acid-balance',
+            title: walletTitle(visibleBalanceRows),
+          },
+            visibleBalanceRows.map((row) => formatWalletAmount(row.total, row.currency)).join(' / '),
+          ),
         ),
       );
     }
 
     return {
-      inject: ['slots', 'theme', 'locale', 'shortcuts', 'modelDirectories'],
+      inject: ['slots', 'theme', 'locale', 'shortcuts', 'modelDirectories', 'remote', 'remote.account', 'accountUi'],
       apply(ctx) {
         const shortcutCatalog = ctx.shortcuts.catalog;
         const fixedShortcutCatalog = ctx.shortcuts.fixedCatalog;
+        const balanceStore = createBalanceStore(ctx);
+        ctx.on('account-ui/change', () => { void balanceStore.refresh(); });
+        ctx.on('account-ui/refresh', () => { void balanceStore.refresh(); });
+        ctx.effect(() => {
+          const onVisibility = () => {
+            if (document.visibilityState === 'visible') void balanceStore.refresh();
+          };
+          document.addEventListener('visibilitychange', onVisibility);
+          return () => {
+            document.removeEventListener('visibilitychange', onVisibility);
+            balanceStore.dispose();
+          };
+        }, 'acid-industrial: account balance');
         /* Keep the chrome's own labels localized through the host service even
            though the industrial labels are English by design. */
         ctx.effect(() => ctx.locale.register(NS, LOCALES), 'acid-industrial: chrome labels');
@@ -561,6 +764,7 @@ window.__ModuleLoader__.load({
               fixedCatalog: fixedShortcutCatalog,
             },
             modelDirectories: ctx.modelDirectories,
+            balance: balanceStore,
           }),
         }, ShortcutBar));
 

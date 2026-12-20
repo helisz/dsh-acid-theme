@@ -544,9 +544,11 @@ html[data-platform='darwin']:has([data-sidebar-drawer]) {
 }
 
 /* The composer card gets a bright acid dashed outline while its draft has
-   content. The placeholder element exists only for the empty draft, so its
-   absence is the CSS-visible content signal; the overlay fades in over 0.2s
-   without changing layout. */
+   content. The square SVG ring gives exact 5px dashes and 2px gaps; a native
+   `dashed` border length is browser-chosen and follows border width. The
+   placeholder element exists only for the empty draft, so its absence is the
+   CSS-visible content signal; the overlay fades in over 0.2s without changing
+   layout. */
 [data-composer-card] {
   position: relative;
   margin-bottom: 10px;
@@ -557,8 +559,10 @@ html[data-platform='darwin']:has([data-sidebar-drawer]) {
   position: absolute;
   inset: 0;
   box-sizing: border-box;
-  border: 1px dashed var(--acid-primary);
-  border-radius: var(--dsw-radius-panel);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='100%25' height='100%25' fill='none' stroke='%23bfff00' stroke-width='2' stroke-dasharray='5 2'/%3E%3C/svg%3E");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.2s ease;
@@ -706,8 +710,8 @@ html[data-platform='darwin']:not([data-fullscreen]) .acid-topbar {
   height: 2px;
   background: repeating-linear-gradient(
     -45deg,
-    var(--acid-primary) 0 4px,
-    var(--acid-bg) 4px 8px
+    var(--acid-primary) 0 5px,
+    var(--acid-bg) 5px 7px
   );
   opacity: 0.28;
 }
@@ -1015,6 +1019,31 @@ html[data-platform='darwin']:not([data-fullscreen]) .acid-topbar {
   color: var(--acid-bg);
 }
 
+/* Official routes keep the light-blue fill and add the signed-in DeepSeek
+   Account wallet balance after the provider name. The compact readout is a
+   solid black inset with blue text. */
+.acid-model-provider[data-kind='official'] {
+  max-width: 360px;
+}
+
+.acid-balance {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 2px;
+  background: #000;
+  color: var(--acid-blue);
+  font-family: var(--acid-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 .acid-hotkey {
   display: inline-flex;
   flex: none;
@@ -1105,20 +1134,27 @@ html[data-platform='darwin']:not([data-fullscreen]) .acid-topbar {
   }
 }
 
-/* Windows keeps the native caption bar; hide the duplicate top strip. */
+/* Windows keeps its native caption strip (window controls and drag region) at
+   the top. Show the theme top bar directly beneath it, push the frame content
+   down by both bands, and start scanlines and overlays below them too. */
 html[data-windows-titlebar] #root {
   padding-top: 0 !important;
 }
 
 html[data-windows-titlebar] .acid-topbar {
-  display: none !important;
+  top: var(--dsh-windows-titlebar-height, 0px);
+}
+
+html[data-windows-titlebar] #root [style*='--dsh-windows-sidebar-width'] {
+  padding-top: calc(var(--dsh-windows-titlebar-height, 0px) + var(--acid-topbar-h)) !important;
 }
 
 html[data-windows-titlebar] {
-  --dsh-frame-top-clearance: var(--dsh-windows-titlebar-height, 0px) !important;
-  --dsh-frame-overlay-top: calc(var(--dsh-windows-titlebar-height, 0px) + 20px) !important;
+  --dsh-frame-top-clearance: calc(var(--dsh-windows-titlebar-height, 0px) + var(--acid-topbar-h)) !important;
+  --dsh-frame-overlay-top: calc(var(--dsh-windows-titlebar-height, 0px) + var(--acid-topbar-h) + 20px) !important;
+  --dsh-frame-chrome-top: calc(var(--dsh-windows-titlebar-height, 0px) + var(--acid-topbar-h)) !important;
 }
 
 html[data-windows-titlebar] .acid-scanlines {
-  top: 0;
+  top: calc(var(--dsh-windows-titlebar-height, 0px) + var(--acid-topbar-h));
 }
