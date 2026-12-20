@@ -396,7 +396,6 @@ window.__ModuleLoader__.load({
               dateTime: now.toISOString(),
               'aria-label': clockText(now),
             }, clockText(now)),
-            h('span', { className: 'acid-barcode', 'aria-hidden': 'true' }),
           ),
         ),
         h('div', { className: 'acid-scanlines', 'aria-hidden': 'true' }),
