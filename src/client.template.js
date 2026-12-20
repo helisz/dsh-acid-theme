@@ -302,6 +302,63 @@ window.__ModuleLoader__.load({
         return () => document.removeEventListener('click', onClick, true);
       }, []);
 
+      /* The question composer renders option/question strings as plain text,
+         so markdown-style backticks are not real <code> nodes. Wrap each
+         backticked run in a small inline tag, skipping real code/editable
+         nodes, and rescan so a remount or re-render is covered. */
+      React.useEffect(() => {
+        let scheduled = false;
+        const wrap = () => {
+          for (const card of document.querySelectorAll('[data-question-scroll]')) {
+            const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT, {
+              acceptNode(node) {
+                const parent = node.parentElement;
+                if (parent === null) return NodeFilter.FILTER_REJECT;
+                if (parent.closest('code, kbd, pre, textarea, input, [contenteditable], .acid-question-code') !== null) return NodeFilter.FILTER_REJECT;
+                return (node.nodeValue ?? '').includes('`') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+              },
+            });
+            const nodes = [];
+            let node;
+            while ((node = walker.nextNode()) !== null) nodes.push(node);
+            for (const textNode of nodes) {
+              const text = textNode.nodeValue ?? '';
+              const re = /`([^`\n]+)`/g;
+              let match;
+              let last = 0;
+              let found = false;
+              const fragment = document.createDocumentFragment();
+              while ((match = re.exec(text)) !== null) {
+                found = true;
+                if (match.index > last) fragment.appendChild(document.createTextNode(text.slice(last, match.index)));
+                const code = document.createElement('span');
+                code.className = 'acid-question-code';
+                code.textContent = match[1];
+                fragment.appendChild(code);
+                last = match.index + match[0].length;
+              }
+              if (found === false) continue;
+              if (last < text.length) fragment.appendChild(document.createTextNode(text.slice(last)));
+              textNode.parentNode?.replaceChild(fragment, textNode);
+            }
+          }
+        };
+        const schedule = () => {
+          if (scheduled) return;
+          scheduled = true;
+          requestAnimationFrame(() => { scheduled = false; wrap(); });
+        };
+        wrap();
+        const observer = new MutationObserver(schedule);
+        observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+        return () => {
+          observer.disconnect();
+          for (const code of document.querySelectorAll('.acid-question-code')) {
+            code.parentNode?.replaceChild(document.createTextNode('`' + (code.textContent ?? '') + '`'), code);
+          }
+        };
+      }, []);
+
       const liveState = live > 0 ? 'true' : 'false';
 
       return h(React.Fragment, null,

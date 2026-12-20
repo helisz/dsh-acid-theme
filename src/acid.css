@@ -413,18 +413,29 @@ html[data-platform='darwin']:has([data-sidebar-drawer]) {
 }
 
 
-/* Question-card code spans and the recommended badge use the same quiet green
-   tag treatment as the model version badge: a pale green tint and green text. */
+/* Question cards: the Recommended marker keeps a solid acid-green fill with
+   black text, while code spans use the quiet model-version tag treatment —
+   pale green tint and green text. */
 [data-question-scroll] [class$='_badge'] {
-  color: var(--dsw-alias-state-success-primary) !important;
-  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent) !important;
+  color: var(--acid-bg) !important;
+  background: var(--acid-primary) !important;
 }
 
 [data-question-scroll] :not(pre) > code,
-[data-question-scroll] kbd {
+[data-question-scroll] kbd,
+.acid-question-code {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 1px 8px;
   color: var(--dsw-alias-state-success-primary) !important;
   background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent) !important;
   border-color: transparent !important;
+  font-family: var(--acid-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 17px;
+  white-space: nowrap;
 }
 
 /* User-authored conversation bubbles: acid-green text and a 1px acid-green
