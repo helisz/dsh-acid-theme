@@ -405,7 +405,7 @@ window.__ModuleLoader__.load({
     }
 
     /* -----------------------------------------------------------------------
-       Composer keys and candidate list
+       Composer keys
        ----------------------------------------------------------------------- */
 
     /** One Tab in the composer inserts this much indentation. */

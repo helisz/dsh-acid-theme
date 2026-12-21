@@ -572,56 +572,6 @@ html[data-platform='darwin']:has([data-sidebar-drawer]) {
   opacity: 1;
 }
 
-/* @-mention and slash-command candidate rows: the name owns the first line,
-   the alias/path drops under it in the bundled mono face. The row is the only
-   element holding a direct name child, so the :has() guard keeps the inner
-   spans out of the grid. An empty alias drops out of the grid and takes no
-   height. */
-[class*='item']:has(> [class*='itemName']) {
-  display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) auto auto;
-  grid-template-areas:
-    'icon name desc trailing'
-    'icon alias alias trailing';
-  align-items: center;
-  column-gap: 6px;
-  row-gap: 0;
-}
-
-[class*='item']:has(> [class*='itemName']) > [class*='itemIcon'] {
-  grid-area: icon;
-}
-
-[class*='item']:has(> [class*='itemName']) > [class*='itemName'] {
-  grid-area: name;
-  max-width: none;
-  width: auto;
-}
-
-[class*='item']:has(> [class*='itemName']) > [class*='itemDescription'] {
-  grid-area: desc;
-  text-align: end;
-}
-
-[class*='item']:has(> [class*='itemName']) > [class*='itemAlias'] {
-  grid-area: alias;
-  max-width: none;
-  width: auto;
-  margin-top: 3px;
-  font-family: var(--acid-mono);
-  font-size: 11px;
-  line-height: 14px;
-  letter-spacing: -0.01em;
-}
-
-[class*='item']:has(> [class*='itemName']) > [class*='itemAlias']:empty {
-  display: none;
-}
-
-[class*='item']:has(> [class*='itemName']) > [class*='trailing'] {
-  grid-area: trailing;
-}
-
 /* Move the composer's context/statistics row into the left of the bottom bar.
    The composer seat normally owns a will-change compositing hint that makes
    it the containing block for fixed descendants; dropping that hint lets this
