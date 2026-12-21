@@ -404,6 +404,231 @@ window.__ModuleLoader__.load({
       };
     }
 
+    /* -----------------------------------------------------------------------
+       Composer keys and candidate list
+       ----------------------------------------------------------------------- */
+
+    /** One Tab in the composer inserts this much indentation. */
+    const INDENT_UNIT = '  ';
+    const TEXT_NODE = 3;
+
+    /** The composer editor carrying this keyboard event, when there is one. */
+    function composerEditorOf(event) {
+      const target = event.target;
+      const editor = target instanceof Element ? target.closest('[data-composer-input]') : null;
+      if (editor === null || editor.isContentEditable !== true) return null;
+      if (editor.hasAttribute('data-composer-composing')) return null;
+      return editor;
+    }
+
+    /** Whether the shell owns the key right now: a trigger menu or a completion list. */
+    function shellOwnsKey(editor) {
+      if (document.querySelector('[data-trigger-menu]') !== null) return true;
+      const card = editor.closest('[data-composer-card]');
+      return (
+        card !== null &&
+        card.querySelector('[aria-haspopup="listbox"][aria-expanded="true"]') !== null
+      );
+    }
+
+    /** The composer's live selection, or null when the caret lives elsewhere. */
+    function composerSelectionOf(editor) {
+      if (typeof window !== 'object' || window === null) return null;
+      if (typeof window.getSelection !== 'function') return null;
+      const selection = window.getSelection();
+      if (selection === null || selection.rangeCount !== 1) return null;
+      const range = selection.getRangeAt(0);
+      const container = range.commonAncestorContainer;
+      if (container !== editor && editor.contains(container) !== true) return null;
+      return { selection, range };
+    }
+
+    /**
+     * Replace the composer's selection with plain text. `execCommand` keeps the
+     * editor's own undo stack and selection bookkeeping; the manual path is only
+     * a fallback for hosts that refuse it.
+     */
+    function replaceComposerSelection(editor, text) {
+      if (typeof document.execCommand === 'function') {
+        if (document.execCommand('insertText', false, text) === true) return;
+      }
+      const found = composerSelectionOf(editor);
+      if (found === null || typeof document.createTextNode !== 'function') return;
+      const { selection, range } = found;
+      range.deleteContents();
+      const node = document.createTextNode(text);
+      range.insertNode(node);
+      range.setStart(node, String(text).length);
+      range.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+
+    /** Indent (or outdent) every line of a text block by one unit. */
+    function indentText(text, outdent) {
+      const lines = String(text).split('\n');
+      if (outdent !== true) {
+        return lines.map((line) => (line === '' ? line : INDENT_UNIT + line)).join('\n');
+      }
+      return lines
+        .map((line) => {
+          if (line.startsWith(INDENT_UNIT)) return line.slice(INDENT_UNIT.length);
+          if (line.startsWith('\t')) return line.slice(1);
+          const spaces = (line.match(/^ +/) ?? [''])[0].length;
+          return spaces === 0 ? line : line.slice(Math.min(spaces, INDENT_UNIT.length));
+        })
+        .join('\n');
+    }
+
+    /** Shift+Tab with a collapsed caret eats one unit of indentation before it. */
+    function outdentAtCaret(editor) {
+      const found = composerSelectionOf(editor);
+      if (found === null) return;
+      const { selection, range } = found;
+      const node = range.startContainer;
+      if (node === null || node === undefined || node.nodeType !== TEXT_NODE) return;
+      const offset = range.startOffset;
+      const before = String(node.data ?? '').slice(0, offset);
+      const tabs = before.endsWith('\t') ? 1 : 0;
+      const spaces = tabs === 0 ? (before.match(/ +$/) ?? [''])[0].length : 0;
+      const count = tabs === 1 ? 1 : Math.min(spaces, INDENT_UNIT.length);
+      if (count === 0) return;
+      range.setStart(node, offset - count);
+      range.setEnd(node, offset);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      if (typeof document.execCommand === 'function') document.execCommand('delete');
+    }
+
+    /** Apply one Tab (or Shift+Tab) to the composer's selection. */
+    function applyComposerIndent(editor, outdent) {
+      const found = composerSelectionOf(editor);
+      if (found === null) return;
+      const selected = found.selection.toString();
+      if (selected.length > 0) {
+        const next = indentText(selected, outdent);
+        if (next !== selected) replaceComposerSelection(editor, next);
+        return;
+      }
+      if (outdent === true) {
+        outdentAtCaret(editor);
+        return;
+      }
+      replaceComposerSelection(editor, INDENT_UNIT);
+    }
+
+    /**
+     * Insert a line break through the composer's own Shift+Enter path, so undo,
+     * selection and history stay owned by the editor.
+     * @param editor - the composer's contenteditable host.
+     */
+    function insertLineBreak(editor) {
+      const synthetic = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        code: 'Enter',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      });
+      Object.defineProperty(synthetic, '__acidSynthetic', { value: true });
+      editor.dispatchEvent(synthetic);
+    }
+
+    /** Whether the draft is a command line, which the shell submits itself. */
+    function isCommandDraft(editor) {
+      const text = (editor.textContent ?? '').trimStart();
+      return text.startsWith('/');
+    }
+
+    /**
+     * The shell only treats an ASCII `@` at a word boundary as a file trigger, so
+     * a full-width `＠` typed through a Chinese IME would never open the picker.
+     * Swap it for the ASCII mark the moment it lands in the composer.
+     * @returns listener cleanup.
+     */
+    function installAtNormalize() {
+      let busy = false;
+      const fix = (event) => {
+        if (busy) return;
+        const target = event.target;
+        const editor = target instanceof Element ? target.closest('[data-composer-input]') : null;
+        if (editor === null) return;
+        busy = true;
+        try {
+          const selection = window.getSelection();
+          if (selection === null || selection.rangeCount !== 1) return;
+          const range = selection.getRangeAt(0);
+          const node = range.startContainer;
+          if (node === null || node === undefined || node.nodeType !== TEXT_NODE) return;
+          const end = range.startOffset;
+          if (end === 0) return;
+          const data = String(node.data ?? '');
+          if (data.charAt(end - 1) !== '\uff20') return;
+          range.setStart(node, end - 1);
+          range.setEnd(node, end);
+          selection.removeAllRanges();
+          selection.addRange(range);
+          document.execCommand('insertText', false, '@');
+        } finally {
+          busy = false;
+        }
+      };
+      document.addEventListener('input', fix, true);
+      document.addEventListener('compositionend', fix, true);
+      return () => {
+        document.removeEventListener('input', fix, true);
+        document.removeEventListener('compositionend', fix, true);
+      };
+    }
+
+    /**
+     * Composer keys. Plain Enter inserts a line break; Tab indents and Shift+Tab
+     * outdents the selected lines. Every other variant (Ctrl/Cmd, Alt, an open
+     * trigger or command menu, a command draft, an empty draft for Tab) is left
+     * to the shell unchanged.
+     * @returns listener cleanup.
+     */
+    function installComposerKeys() {
+      const onKeyDown = (event) => {
+        if (event.__acidSynthetic === true) return;
+        if (event.defaultPrevented) return;
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.key === 'Enter') {
+          if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+          const editor = composerEditorOf(event);
+          if (editor === null) return;
+          if (shellOwnsKey(editor)) return;
+          if (isCommandDraft(editor)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          insertLineBreak(editor);
+          return;
+        }
+        if (event.key === 'Tab') {
+          if (event.ctrlKey || event.metaKey || event.altKey) return;
+          const editor = composerEditorOf(event);
+          if (editor === null) return;
+          if (shellOwnsKey(editor)) return;
+          if (isCommandDraft(editor)) return;
+          const found = composerSelectionOf(editor);
+          if (found === null) return;
+          // An empty draft keeps Tab as focus navigation, so the composer can
+          // still be left with the keyboard.
+          if (
+            found.selection.toString() === '' &&
+            (editor.textContent ?? '').trim() === ''
+          )
+            return;
+          event.preventDefault();
+          event.stopPropagation();
+          applyComposerIndent(editor, event.shiftKey === true);
+        }
+      };
+      document.addEventListener('keydown', onKeyDown, true);
+      return () => document.removeEventListener('keydown', onKeyDown, true);
+    }
+
     /* A root-scoped overlay that carries the system bar and scanline field. It
        reads only standard host props. */
     function Chrome(props) {
@@ -717,6 +942,9 @@ window.__ModuleLoader__.load({
           document.head.appendChild(tag);
           return () => { tag.remove(); };
         }, 'acid-industrial: stylesheet');
+
+        ctx.effect(() => installComposerKeys(), 'acid-industrial: composer keys');
+        ctx.effect(() => installAtNormalize(), 'acid-industrial: full-width at sign');
 
         ctx.effect(() => ctx.theme.overrideTokens(PKG, TOKENS), 'acid-industrial: token layer');
 

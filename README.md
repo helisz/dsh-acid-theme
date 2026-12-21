@@ -40,6 +40,8 @@ The source template lives in `src/client.template.js`; `scripts/build-client.mjs
 - The expanded sidebar shows a full-bleed 5:2 banner from the supplied artwork; the existing brand-maimai contributions remain in the collapsed rail and the blank-session hero. The old collapse button is hidden; clicking the banner toggles the sidebar. The hidden-sidebar opener uses a right chevron.
 - New Session is bold, acid-filled and chamfered, with a 3px 3px 0 / 20% hard hover shadow. Workspace session rows are indented 20px further and have no internal right padding. Every workspace session row replaces its left status indicator with a 2px acid tree-branch L. Only running rows add an 8px scrolling acid hazard strip, with a 10px left margin and no right margin (flush with the row edge); non-running rows show no strip and reserve no space for it. Pinned rows show a solid acid-green tag on the right for both the resting mark and the Unpin action.
 - The conversation composer shows a bright-green square-cornered dashed border (5px dashes with 2px gaps) while it contains text, fading in over 0.2s.
+- Composer keys: plain Enter inserts a line break through the composer's own Shift+Enter path, while Ctrl+Enter and Cmd+Enter still send. Tab and Shift+Tab indent or outdent the selected lines by two spaces, and a full-width `＠` is rewritten to ASCII `@` so the picker opens. These keys are left to the host during IME composition, while a trigger menu is open, or in a `/` command draft; Tab on an empty draft keeps normal focus navigation.
+- `@` and slash-command candidate menus use a two-line row: the name on the first line, the alias or path below it in the bundled monospace face. An empty alias is hidden and takes no row height.
 - User-authored conversation bubbles use acid-green text and a 1px acid-green chamfered border, including the two diagonal cut edges.
 - All 81 current standard DSH icon glyphs (`dsw-icon-*`) are replaced by the free Pixelarticons set (MIT), matched by semantic name to the closest pixel-art equivalent. The sidebar collapse/reopen chevrons use Pixelarticons too. Brand artwork (sidebar banner, plugin icon), model/tool marks, status dots and other plugins' icons remain as supplied.
 - Subtle corner brackets inside the active conversation window (session header, transcript and composer) plus a restrained scanline overlay.
@@ -110,6 +112,8 @@ npm pack --dry-run
 - 展开的侧栏顶部显示附图生成的 5:2 全宽横幅；已有 brand-maimai 品牌贡献保留在折叠细栏与空白会话 Hero。旧的折叠按钮隐藏；点击横幅可折叠/展开侧栏。隐藏侧栏时的重开按钮使用右 chevron。
 - New Session 为加粗的酸性绿倒角按钮，hover 带 3px 3px 0 / 20% 硬阴影；Workspace 会话行左侧缩进增加 20px，内部右侧不留 padding。所有 Workspace 会话行左侧状态图标都换成同风格的 2px 酸性绿树状 L 线。只有运行中的会话行才在右侧加入 8px 滚动警戒线，左侧增加 10px margin、右侧没有 margin（贴齐行边）；未运行的行不显示也不为警戒线预留空间。已置顶会话右侧的固定标记与 unpin 按钮都换成实心酸绿色 tag 图标。
 - 底部会话输入框在含文字时显示亮绿色直角虚线边框（线段 5px、间隔 2px），带 0.2s 淡入过渡。
+- 输入框：普通 Enter 通过输入框自身的 Shift+Enter 路径插入换行，Ctrl+Enter 与 Cmd+Enter 仍然发送。Tab / Shift+Tab 给选中行加/减两个空格缩进；全角 `＠` 自动转成半角 `@` 以打开候选。输入法组合期间、触发菜单打开时或 `/` 命令草稿中，这些按键仍交给宿主；空草稿上的 Tab 保持焦点导航。
+- `@` 与斜杠命令候选菜单改为两行：第一行名称，第二行别名/路径使用内置等宽字体。空别名隐藏且不占行高。
 - 用户对话气泡使用酸绿色文字和 1px 酸绿色倒角边框，并补画两道倒角斜边。
 - 当前 81 个 DSH 标准图标（`dsw-icon-*`）全部替换为 Pixelarticons 免费集（MIT），按语义名匹配最接近的像素图标；侧栏折叠/重开 chevron 也使用 Pixelarticons。品牌图（侧栏 banner、插件图标）、模型/工具标识、状态点和其他插件的图标保持原样。
 - 仅在当前会话窗口（会话名/信息、聊天内容和输入框）内显示四角支架，并保留克制的扫描线叠层。
