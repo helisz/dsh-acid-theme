@@ -870,8 +870,9 @@ window.__ModuleLoader__.load({
           store.setSize(size);
         };
 
-        const onResizePointerDown = (event) => {
-          if (event.pointerType === 'mouse' && event.button !== 0) return;
+        const beginResize = (event, pointer) => {
+          if (dragCleanupRef.current !== null) return;
+          if (event.button !== undefined && event.button !== 0) return;
           if (host === null) return;
           const body = host.body;
           const rect = body.getBoundingClientRect();
@@ -883,8 +884,12 @@ window.__ModuleLoader__.load({
           const startSize = snapshot.size;
           const mode = snapshot.mode;
           let nextSize = startSize;
-          try { handle.setPointerCapture?.(event.pointerId); } catch { /* optional */ }
+          if (pointer) {
+            try { handle.setPointerCapture?.(event.pointerId); } catch { /* optional */ }
+          }
           body.classList.add('acid-view-dock-resizing');
+          const moveName = pointer ? 'pointermove' : 'mousemove';
+          const upName = pointer ? 'pointerup' : 'mouseup';
           const onMove = (moveEvent) => {
             const delta = moveEvent.clientY - startY;
             const deltaRatio = delta / rect.height;
@@ -894,22 +899,26 @@ window.__ModuleLoader__.load({
             moveEvent.preventDefault();
           };
           const cleanup = () => {
-            window.removeEventListener('pointermove', onMove, true);
-            window.removeEventListener('pointerup', onUp, true);
-            window.removeEventListener('pointercancel', onUp, true);
+            window.removeEventListener(moveName, onMove, true);
+            window.removeEventListener(upName, onUp, true);
+            if (pointer) window.removeEventListener('pointercancel', onUp, true);
             body.classList.remove('acid-view-dock-resizing');
-            try { handle.releasePointerCapture?.(event.pointerId); } catch { /* optional */ }
+            if (pointer) {
+              try { handle.releasePointerCapture?.(event.pointerId); } catch { /* optional */ }
+            }
           };
           const onUp = () => {
             cleanup();
             dragCleanupRef.current = null;
             persistSize(nextSize);
           };
-          window.addEventListener('pointermove', onMove, true);
-          window.addEventListener('pointerup', onUp, true);
-          window.addEventListener('pointercancel', onUp, true);
+          window.addEventListener(moveName, onMove, true);
+          window.addEventListener(upName, onUp, true);
+          if (pointer) window.addEventListener('pointercancel', onUp, true);
           dragCleanupRef.current = cleanup;
         };
+        const onResizePointerDown = (event) => beginResize(event, true);
+        const onResizeMouseDown = (event) => beginResize(event, false);
 
         const onResizeKeyDown = (event) => {
           if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
@@ -946,6 +955,7 @@ window.__ModuleLoader__.load({
           'aria-valuenow': Math.round(snapshot.size * 100),
           tabIndex: 0,
           onPointerDown: onResizePointerDown,
+          onMouseDown: onResizeMouseDown,
           onKeyDown: onResizeKeyDown,
           onDoubleClick: () => persistSize(DEFAULT_SIZE),
         });
