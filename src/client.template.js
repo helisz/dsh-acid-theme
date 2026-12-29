@@ -2,6 +2,7 @@ window.__ModuleLoader__.load({
   id: 'dsh-acid-theme',
   factory(require) {
     const React = require('react');
+    const ReactDOM = require('react-dom');
     const h = React.createElement;
     const PKG = 'dsh-acid-theme';
     const NS = 'acid.industrial';
@@ -629,6 +630,279 @@ window.__ModuleLoader__.load({
       return () => document.removeEventListener('keydown', onKeyDown, true);
     }
 
+    /* -----------------------------------------------------------------------
+       Trajectory / Context / Fleet view dock
+       ----------------------------------------------------------------------- */
+
+    /**
+     * Open the Trajectory and dsh-context views as a split dock inside the main
+     * chat column. The host renders only the active view; in a half mode the
+     * dock keeps Chat active and renders the requested view through the same
+     * conversation.view slot, in a portal over the other half.
+     */
+    function createViewDock(ctx) {
+      const VIEW_SLOT = 'conversation.view';
+      const HOST_SLOT = 'conversation.input.dock';
+      const ENTRY_ID = 'acid-industrial.view-dock';
+      const PRIVATE_CHILD = 'acid-industrial.view-dock.private';
+      const CHAT_ID = 'chat';
+      const TARGET_IDS = new Set(['trajectory', 'context', 'fleet']);
+      const MODES = new Set(['bottom', 'top', 'full']);
+
+      let state = { mode: 'bottom', selectedId: null };
+      let dockEntry;
+      let switchingToChat = false;
+      let scheduled = false;
+      const listeners = new Set();
+
+      const publish = (next) => {
+        if (next.mode === state.mode && next.selectedId === state.selectedId) return;
+        state = next;
+        for (const listener of [...listeners]) {
+          try { listener(); } catch { /* one listener must not block the rest */ }
+        }
+      };
+
+      const store = {
+        subscribe(listener) {
+          listeners.add(listener);
+          return () => { listeners.delete(listener); };
+        },
+        getSnapshot() { return state; },
+        setMode(value) {
+          const mode = MODES.has(value) ? value : 'bottom';
+          if (mode !== state.mode) publish({ ...state, mode });
+        },
+        open(id) {
+          if (TARGET_IDS.has(id) && id !== state.selectedId) publish({ ...state, selectedId: id });
+        },
+        close() {
+          if (state.selectedId !== null) publish({ ...state, selectedId: null });
+        },
+      };
+
+      const viewEntries = () => {
+        try { return ctx.slots.entriesOfSlot(VIEW_SLOT); } catch { return []; }
+      };
+      const labelOf = (entry) => {
+        const label = entry?.options?.label;
+        if (typeof label === 'function') return String(label() ?? entry.options.id ?? '');
+        return String(label ?? entry?.options?.id ?? '');
+      };
+      const entryOf = (id) => viewEntries().find((entry) => entry.options.id === id);
+      const tabButtons = () => Array.from(document.querySelectorAll('[data-conversation-tabs] [role="tab"]'));
+      const idOfButton = (button) => {
+        const text = (button?.textContent ?? '').trim().toLowerCase();
+        if (text === '') return null;
+        for (const entry of viewEntries()) {
+          const id = entry.options.id;
+          if (typeof id === 'string' && labelOf(entry).trim().toLowerCase() === text) return id;
+        }
+        return null;
+      };
+      const clickTab = (id) => {
+        const button = tabButtons().find((candidate) => idOfButton(candidate) === id);
+        if (button === undefined) return false;
+        button.click();
+        return true;
+      };
+      const markTabs = (selectedId) => {
+        for (const button of tabButtons()) {
+          if (selectedId !== null && idOfButton(button) === selectedId) {
+            button.setAttribute('data-acid-view-dock-open', 'true');
+          } else {
+            button.removeAttribute('data-acid-view-dock-open');
+          }
+        }
+      };
+      /** Turn a direct host view selection into an open dock over Chat. */
+      const syncHostView = () => {
+        if (state.mode === 'full') return;
+        const active = document.querySelector('[data-conversation-tabs] [role="tab"][aria-selected="true"]');
+        if (active === null) return;
+        const id = idOfButton(active);
+        if (id === null || id === CHAT_ID || !TARGET_IDS.has(id)) return;
+        switchingToChat = true;
+        let switched = false;
+        try { switched = clickTab(CHAT_ID); } finally { switchingToChat = false; }
+        if (switched) store.open(id);
+      };
+
+      const onClickCapture = (event) => {
+        if (state.mode === 'full') return;
+        const target = event.target instanceof Element ? event.target.closest('[data-conversation-tabs] [role="tab"]') : null;
+        if (target === null) return;
+        const id = idOfButton(target);
+        if (id === CHAT_ID) {
+          if (!switchingToChat) store.close();
+          return;
+        }
+        if (id === null || !TARGET_IDS.has(id)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        store.open(id);
+      };
+
+      const dockOwnerProps = {
+        inspectCall: undefined,
+        inspectRequest: undefined,
+        viewRequest: null,
+        openView: (id) => {
+          if (id === CHAT_ID) store.close();
+          else store.open(id);
+        },
+        completeViewRequest: () => {},
+      };
+
+      /**
+       * The renderer only binds renderSlot for a declared children table. Add
+       * the existing conversation.view slot for the duration of this call, then
+       * restore our own children so disposal never collapses the host's slot.
+       */
+      const renderDocked = (renderSlot, id) => {
+        if (dockEntry === undefined || typeof renderSlot !== 'function') return null;
+        const ownChildren = dockEntry.children;
+        dockEntry.children = { ...(ownChildren ?? {}), [VIEW_SLOT]: { kind: 'list', scope: 'session' } };
+        try {
+          return renderSlot(VIEW_SLOT, dockOwnerProps, { only: id });
+        } finally {
+          dockEntry.children = ownChildren;
+        }
+      };
+
+      function ViewDock(props) {
+        const anchorRef = React.useRef(null);
+        const [host, setHost] = React.useState(null);
+        const snapshot = React.useSyncExternalStore(store.subscribe, store.getSnapshot);
+        const target = snapshot.mode === 'full' || snapshot.selectedId === null ? undefined : entryOf(snapshot.selectedId);
+        const active = target !== undefined;
+
+        React.useEffect(() => {
+          const anchor = anchorRef.current;
+          const body = anchor === null ? null : anchor.closest('[data-conversation-content]');
+          if (body === null || body.getAttribute('data-conversation-variant') !== 'main') return undefined;
+          const container = document.createElement('div');
+          container.className = 'acid-view-dock-host';
+          container.setAttribute('data-acid-view-dock-host', '');
+          body.appendChild(container);
+          setHost({ body, container });
+          return () => {
+            setHost(null);
+            body.removeAttribute('data-acid-view-dock');
+            container.remove();
+          };
+        }, [props.sessionId]);
+
+        React.useEffect(() => {
+          if (host === null) return undefined;
+          if (!active) {
+            host.body.removeAttribute('data-acid-view-dock');
+            return undefined;
+          }
+          host.body.setAttribute('data-acid-view-dock', snapshot.mode);
+          return () => { host.body.removeAttribute('data-acid-view-dock'); };
+        }, [host, active, snapshot.mode]);
+
+        React.useEffect(() => {
+          if (snapshot.mode === 'full') {
+            if (snapshot.selectedId !== null) {
+              const id = snapshot.selectedId;
+              store.close();
+              clickTab(id);
+            }
+            markTabs(null);
+            return;
+          }
+          syncHostView();
+          markTabs(snapshot.selectedId);
+        }, [snapshot.mode, snapshot.selectedId]);
+
+        const marker = React.createElement('span', {
+          ref: anchorRef,
+          style: { display: 'none' },
+          'data-acid-view-dock-anchor': '',
+        });
+        if (!active || host === null) return marker;
+        const content = renderDocked(props.renderSlot, snapshot.selectedId);
+        if (content === null || content === undefined) return marker;
+        return React.createElement(
+          React.Fragment,
+          null,
+          marker,
+          ReactDOM.createPortal(
+            React.createElement('div', {
+              className: 'acid-view-dock',
+              'data-acid-view-dock': snapshot.mode,
+              'data-acid-view-id': snapshot.selectedId,
+              role: 'region',
+              'aria-label': labelOf(target),
+            }, content),
+            host.container,
+          ),
+        );
+      }
+
+      /** Register the hidden session-scoped controller in the composer dock. */
+      function register() {
+        const dispose = ctx.slots.register({
+          name: HOST_SLOT,
+          id: ENTRY_ID,
+          order: 1000,
+          children: { [PRIVATE_CHILD]: { kind: 'list', scope: 'root' } },
+        }, ViewDock);
+        dockEntry = ctx.slots.entries(HOST_SLOT).find((entry) => entry.component === ViewDock && entry.options.id === ENTRY_ID);
+        return () => {
+          dockEntry = undefined;
+          dispose();
+        };
+      }
+
+      /** Install the click capture and host-view observer. */
+      function install() {
+        let disposed = false;
+        document.addEventListener('click', onClickCapture, true);
+
+        const schedule = () => {
+          if (scheduled || disposed) return;
+          scheduled = true;
+          queueMicrotask(() => {
+            scheduled = false;
+            if (disposed) return;
+            syncHostView();
+            markTabs(state.selectedId);
+          });
+        };
+        const observer = new MutationObserver((mutations) => {
+          for (const mutation of mutations) {
+            const target = mutation.target;
+            if (target instanceof Element && target.closest('[data-conversation-tabs]') !== null) { schedule(); return; }
+            if (mutation.type === 'childList') {
+              for (const node of mutation.addedNodes) {
+                if (node instanceof Element && (node.matches('[data-conversation-tabs]') || node.querySelector('[data-conversation-tabs]') !== null)) {
+                  schedule();
+                  return;
+                }
+              }
+            }
+          }
+        });
+        if (document.body !== null) {
+          observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected'] });
+        }
+        schedule();
+
+        return () => {
+          disposed = true;
+          observer.disconnect();
+          document.removeEventListener('click', onClickCapture, true);
+          markTabs(null);
+        };
+      }
+
+      return { store, register, install };
+    }
+
     /* A root-scoped overlay that carries the system bar and scanline field. It
        reads only standard host props. */
     function Chrome(props) {
@@ -945,6 +1219,21 @@ window.__ModuleLoader__.load({
 
         ctx.effect(() => installComposerKeys(), 'acid-industrial: composer keys');
         ctx.effect(() => installAtNormalize(), 'acid-industrial: full-width at sign');
+
+        const viewDock = createViewDock(ctx);
+        ctx.slots.inject('conversation.input.dock', () => viewDock.register());
+        ctx.effect(() => viewDock.install(), 'acid-industrial: view dock');
+        if (typeof ctx.inject === 'function') {
+          ctx.inject(['configForms'], (scope) => {
+            const form = scope.configForms.get('acid-industrial');
+            const adopt = () => {
+              const section = form.getSnapshot().value;
+              viewDock.store.setMode(section?.viewDock);
+            };
+            scope.effect(() => form.subscribe(adopt), 'acid-industrial: view dock placement');
+            adopt();
+          });
+        }
 
         ctx.effect(() => ctx.theme.overrideTokens(PKG, TOKENS), 'acid-industrial: token layer');
 

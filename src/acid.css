@@ -572,6 +572,65 @@ html[data-platform='darwin']:has([data-sidebar-drawer]) {
   opacity: 1;
 }
 
+/* Trajectory / Context / Fleet dock. Half placements split the main chat
+   column: the host chat and its composer keep one half, while the view slot
+   renders into the other half through a portal. Sidebars are untouched. */
+.acid-view-dock-host {
+  display: contents;
+}
+
+[data-conversation-content][data-acid-view-dock] [data-conversation-scroll] {
+  flex: 0 0 50% !important;
+  height: 50% !important;
+  min-height: 0;
+}
+
+[data-conversation-content][data-acid-view-dock='bottom'] [data-conversation-scroll] {
+  margin-bottom: auto;
+}
+
+[data-conversation-content][data-acid-view-dock='top'] [data-conversation-scroll] {
+  margin-top: auto;
+}
+
+.acid-view-dock {
+  --dsh-composer-height: 0px;
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 50%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--acid-bg);
+}
+
+.acid-view-dock[data-acid-view-dock='bottom'] {
+  bottom: 0;
+  border-top: 1px solid var(--acid-primary);
+}
+
+.acid-view-dock[data-acid-view-dock='top'] {
+  top: 0;
+  border-bottom: 1px solid var(--acid-primary);
+}
+
+.acid-view-dock [data-slot='conversation.view'] > [data-slot-item] > [class$='_root'] {
+  height: 100%;
+  margin-block: 0 !important;
+}
+
+[data-conversation-tabs] [role='tab'][data-acid-view-dock-open='true'] {
+  color: var(--acid-primary) !important;
+}
+
+[data-conversation-tabs] [role='tab'][data-acid-view-dock-open='true']::after {
+  background: var(--acid-primary) !important;
+}
+
 /* Move the composer's context/statistics row into the left of the bottom bar.
    The composer seat normally owns a will-change compositing hint that makes
    it the containing block for fixed descendants; dropping that hint lets this
