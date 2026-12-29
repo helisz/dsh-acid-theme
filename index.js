@@ -10,7 +10,8 @@ import Schema from '@deepseek-ai/schemastery';
 export const Config = Schema.object({
   viewDock: Schema.union(['bottom', 'top', 'full'])
     .default('bottom')
-    .description('Placement of Trajectory, Context and Fleet: bottom half, top half, or full chat column'),
+    .description('Placement of Trajectory, Context and Fleet: bottom half, top half, or full chat column')
+    .volatile(),
 });
 
 export function apply() {}
