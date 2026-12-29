@@ -636,9 +636,9 @@ window.__ModuleLoader__.load({
 
     /**
      * Open the Trajectory and dsh-context views as a split dock inside the main
-     * chat column. The host renders only the active view; in a half mode the
-     * dock keeps Chat active and renders the requested view through the same
-     * conversation.view slot, in a portal over the other half.
+     * chat column. The host renders only the active view; the dock keeps Chat
+     * active and renders the requested view through the same conversation.view
+     * slot, in a portal that can sit at the bottom, top, or fill the column.
      */
     function createViewDock(ctx) {
       const VIEW_SLOT = 'conversation.view';
@@ -647,16 +647,42 @@ window.__ModuleLoader__.load({
       const PRIVATE_CHILD = 'acid-industrial.view-dock.private';
       const CHAT_ID = 'chat';
       const TARGET_IDS = new Set(['trajectory', 'context', 'fleet']);
-      const MODES = new Set(['bottom', 'top', 'full']);
+      const MODES = ['bottom', 'top', 'full'];
+      const MODE_SET = new Set(MODES);
+      const MIN_SIZE = 0.2;
+      const MAX_SIZE = 0.85;
+      const DEFAULT_SIZE = 0.5;
+      const SIZE_KEY = 'acid-industrial.viewDockSize';
+      const MODE_KEY = 'acid-industrial.viewDockMode';
 
-      let state = { mode: 'bottom', selectedId: null };
+      const clampSize = (value) => {
+        const number = Number(value);
+        if (!Number.isFinite(number)) return DEFAULT_SIZE;
+        return Math.min(MAX_SIZE, Math.max(MIN_SIZE, number));
+      };
+      const storedSize = () => {
+        try {
+          const raw = window.localStorage.getItem(SIZE_KEY);
+          if (raw === null || raw === '') return DEFAULT_SIZE;
+          return clampSize(Number(raw));
+        } catch { return DEFAULT_SIZE; }
+      };
+      const storedMode = () => {
+        try {
+          const raw = window.localStorage.getItem(MODE_KEY);
+          return MODE_SET.has(raw) ? raw : 'bottom';
+        } catch { return 'bottom'; }
+      };
+
+      let state = { mode: storedMode(), selectedId: null, size: storedSize() };
       let dockEntry;
+      let placementWriter = null;
       let switchingToChat = false;
       let scheduled = false;
       const listeners = new Set();
 
       const publish = (next) => {
-        if (next.mode === state.mode && next.selectedId === state.selectedId) return;
+        if (next.mode === state.mode && next.selectedId === state.selectedId && next.size === state.size) return;
         state = next;
         for (const listener of [...listeners]) {
           try { listener(); } catch { /* one listener must not block the rest */ }
@@ -670,8 +696,12 @@ window.__ModuleLoader__.load({
         },
         getSnapshot() { return state; },
         setMode(value) {
-          const mode = MODES.has(value) ? value : 'bottom';
+          const mode = MODE_SET.has(value) ? value : 'bottom';
           if (mode !== state.mode) publish({ ...state, mode });
+        },
+        setSize(value) {
+          const size = clampSize(value);
+          if (Math.abs(size - state.size) > 0.0001) publish({ ...state, size });
         },
         open(id) {
           if (TARGET_IDS.has(id) && id !== state.selectedId) publish({ ...state, selectedId: id });
@@ -679,6 +709,20 @@ window.__ModuleLoader__.load({
         close() {
           if (state.selectedId !== null) publish({ ...state, selectedId: null });
         },
+      };
+
+      const rememberSize = (size) => {
+        try { window.localStorage.setItem(SIZE_KEY, String(size)); } catch { /* storage may be unavailable */ }
+      };
+      const requestMode = (value) => {
+        if (!MODE_SET.has(value)) return;
+        store.setMode(value);
+        try { window.localStorage.setItem(MODE_KEY, value); } catch { /* storage may be unavailable */ }
+        if (placementWriter !== null) {
+          try {
+            Promise.resolve(placementWriter(value)).catch(() => { /* the dock still moves locally */ });
+          } catch { /* the dock still moves locally */ }
+        }
       };
 
       const viewEntries = () => {
@@ -717,7 +761,6 @@ window.__ModuleLoader__.load({
       };
       /** Turn a direct host view selection into an open dock over Chat. */
       const syncHostView = () => {
-        if (state.mode === 'full') return;
         const active = document.querySelector('[data-conversation-tabs] [role="tab"][aria-selected="true"]');
         if (active === null) return;
         const id = idOfButton(active);
@@ -729,7 +772,6 @@ window.__ModuleLoader__.load({
       };
 
       const onClickCapture = (event) => {
-        if (state.mode === 'full') return;
         const target = event.target instanceof Element ? event.target.closest('[data-conversation-tabs] [role="tab"]') : null;
         if (target === null) return;
         const id = idOfButton(target);
@@ -773,9 +815,10 @@ window.__ModuleLoader__.load({
 
       function ViewDock(props) {
         const anchorRef = React.useRef(null);
+        const dragCleanupRef = React.useRef(null);
         const [host, setHost] = React.useState(null);
         const snapshot = React.useSyncExternalStore(store.subscribe, store.getSnapshot);
-        const target = snapshot.mode === 'full' || snapshot.selectedId === null ? undefined : entryOf(snapshot.selectedId);
+        const target = snapshot.selectedId === null ? undefined : entryOf(snapshot.selectedId);
         const active = target !== undefined;
 
         React.useEffect(() => {
@@ -790,6 +833,8 @@ window.__ModuleLoader__.load({
           return () => {
             setHost(null);
             body.removeAttribute('data-acid-view-dock');
+            body.style.removeProperty('--acid-view-dock-size');
+            body.classList.remove('acid-view-dock-resizing');
             container.remove();
           };
         }, [props.sessionId]);
@@ -798,25 +843,81 @@ window.__ModuleLoader__.load({
           if (host === null) return undefined;
           if (!active) {
             host.body.removeAttribute('data-acid-view-dock');
+            host.body.style.removeProperty('--acid-view-dock-size');
             return undefined;
           }
           host.body.setAttribute('data-acid-view-dock', snapshot.mode);
-          return () => { host.body.removeAttribute('data-acid-view-dock'); };
-        }, [host, active, snapshot.mode]);
+          host.body.style.setProperty('--acid-view-dock-size', `${(snapshot.size * 100).toFixed(2)}%`);
+          return () => {
+            host.body.removeAttribute('data-acid-view-dock');
+            host.body.style.removeProperty('--acid-view-dock-size');
+          };
+        }, [host, active, snapshot.mode, snapshot.size]);
 
         React.useEffect(() => {
-          if (snapshot.mode === 'full') {
-            if (snapshot.selectedId !== null) {
-              const id = snapshot.selectedId;
-              store.close();
-              clickTab(id);
-            }
-            markTabs(null);
-            return;
-          }
           syncHostView();
           markTabs(snapshot.selectedId);
         }, [snapshot.mode, snapshot.selectedId]);
+
+        React.useEffect(() => () => {
+          if (typeof dragCleanupRef.current === 'function') dragCleanupRef.current();
+          dragCleanupRef.current = null;
+        }, []);
+
+        const persistSize = (value) => {
+          const size = clampSize(value);
+          rememberSize(size);
+          store.setSize(size);
+        };
+
+        const onResizePointerDown = (event) => {
+          if (event.pointerType === 'mouse' && event.button !== 0) return;
+          if (host === null) return;
+          const body = host.body;
+          const rect = body.getBoundingClientRect();
+          if (rect.height <= 0) return;
+          event.preventDefault();
+          if (typeof dragCleanupRef.current === 'function') dragCleanupRef.current();
+          const handle = event.currentTarget;
+          const startY = event.clientY;
+          const startSize = snapshot.size;
+          const mode = snapshot.mode;
+          let nextSize = startSize;
+          try { handle.setPointerCapture?.(event.pointerId); } catch { /* optional */ }
+          body.classList.add('acid-view-dock-resizing');
+          const onMove = (moveEvent) => {
+            const delta = moveEvent.clientY - startY;
+            const deltaRatio = delta / rect.height;
+            const proposed = mode === 'bottom' ? startSize - deltaRatio : startSize + deltaRatio;
+            nextSize = clampSize(proposed);
+            body.style.setProperty('--acid-view-dock-size', `${(nextSize * 100).toFixed(2)}%`);
+            moveEvent.preventDefault();
+          };
+          const cleanup = () => {
+            window.removeEventListener('pointermove', onMove, true);
+            window.removeEventListener('pointerup', onUp, true);
+            window.removeEventListener('pointercancel', onUp, true);
+            body.classList.remove('acid-view-dock-resizing');
+            try { handle.releasePointerCapture?.(event.pointerId); } catch { /* optional */ }
+          };
+          const onUp = () => {
+            cleanup();
+            dragCleanupRef.current = null;
+            persistSize(nextSize);
+          };
+          window.addEventListener('pointermove', onMove, true);
+          window.addEventListener('pointerup', onUp, true);
+          window.addEventListener('pointercancel', onUp, true);
+          dragCleanupRef.current = cleanup;
+        };
+
+        const onResizeKeyDown = (event) => {
+          if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+          event.preventDefault();
+          const step = event.shiftKey ? 0.1 : 0.02;
+          const direction = event.key === 'ArrowUp' ? 1 : -1;
+          persistSize(snapshot.size + direction * step);
+        };
 
         const marker = React.createElement('span', {
           ref: anchorRef,
@@ -826,6 +927,28 @@ window.__ModuleLoader__.load({
         if (!active || host === null) return marker;
         const content = renderDocked(props.renderSlot, snapshot.selectedId);
         if (content === null || content === undefined) return marker;
+        const title = labelOf(target);
+        const modes = MODES.map((mode) => React.createElement('button', {
+          key: mode,
+          type: 'button',
+          className: 'acid-view-dock-mode',
+          'data-active': snapshot.mode === mode ? 'true' : 'false',
+          'aria-pressed': snapshot.mode === mode,
+          onClick: () => requestMode(mode),
+        }, mode.toUpperCase()));
+        const resizer = snapshot.mode === 'full' ? null : React.createElement('div', {
+          className: 'acid-view-dock-resizer',
+          role: 'separator',
+          'aria-orientation': 'horizontal',
+          'aria-label': 'Resize view dock',
+          'aria-valuemin': Math.round(MIN_SIZE * 100),
+          'aria-valuemax': Math.round(MAX_SIZE * 100),
+          'aria-valuenow': Math.round(snapshot.size * 100),
+          tabIndex: 0,
+          onPointerDown: onResizePointerDown,
+          onKeyDown: onResizeKeyDown,
+          onDoubleClick: () => persistSize(DEFAULT_SIZE),
+        });
         return React.createElement(
           React.Fragment,
           null,
@@ -836,8 +959,15 @@ window.__ModuleLoader__.load({
               'data-acid-view-dock': snapshot.mode,
               'data-acid-view-id': snapshot.selectedId,
               role: 'region',
-              'aria-label': labelOf(target),
-            }, content),
+              'aria-label': title,
+            },
+            resizer,
+            React.createElement('div', { className: 'acid-view-dock-bar' },
+              React.createElement('span', { className: 'acid-view-dock-title' }, title),
+              React.createElement('div', { className: 'acid-view-dock-modes', role: 'group', 'aria-label': 'Panel placement' }, modes),
+            ),
+            React.createElement('div', { className: 'acid-view-dock-body' }, content),
+            ),
             host.container,
           ),
         );
@@ -900,7 +1030,15 @@ window.__ModuleLoader__.load({
         };
       }
 
-      return { store, register, install };
+      return {
+        store,
+        register,
+        install,
+        requestMode,
+        setPlacementWriter(writer) {
+          placementWriter = typeof writer === 'function' ? writer : null;
+        },
+      };
     }
 
     /* A root-scoped overlay that carries the system bar and scanline field. It
@@ -1226,9 +1364,11 @@ window.__ModuleLoader__.load({
         if (typeof ctx.inject === 'function') {
           ctx.inject(['configForms'], (scope) => {
             const form = scope.configForms.get('acid-industrial');
+            viewDock.setPlacementWriter((mode) => form.set('viewDock', mode));
             const adopt = () => {
-              const section = form.getSnapshot().value;
-              viewDock.store.setMode(section?.viewDock);
+              const snapshot = form.getSnapshot();
+              if (snapshot.status !== 'ready' || snapshot.value === undefined) return;
+              viewDock.store.setMode(snapshot.value.viewDock);
             };
             scope.effect(() => form.subscribe(adopt), 'acid-industrial: view dock placement');
             adopt();
